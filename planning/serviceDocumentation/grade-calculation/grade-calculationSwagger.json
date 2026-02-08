@@ -1,0 +1,242 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Grade Calculation Service",
+    "version": "1.0.0",
+    "description": "Microservice für die Notenberechnung (Architektur/Suchttherapie Studiengang). Berechnet Gesamtnoten, Zeugnisnoten und simuliert GPAs basierend auf Modulnoten und deren Gewichtungen.",
+    "contact": {
+      "name": "API Support",
+      "email": "support@example.com"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8084",
+      "description": "Development Server"
+    },
+    {
+      "url": "http://grade-calculation:8084",
+      "description": "Docker/Internal Network"
+    }
+  ],
+  "paths": {
+    "/api/v1/calculation/suchttherapie": {
+      "post": {
+        "tags": [
+          "grade-calculation-controller"
+        ],
+        "operationId": "calculateSuchttherapieGrade",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ModuleDTO"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/simulate": {
+      "post": {
+        "tags": [
+          "grade-calculation-controller"
+        ],
+        "operationId": "simulateGPA",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ModuleDTO"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/architecture": {
+      "post": {
+        "tags": [
+          "grade-calculation-controller"
+        ],
+        "operationId": "calculateArchitectureGrade",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ModuleDTO"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/student/{studentId}": {
+      "get": {
+        "tags": [
+          "grade-calculation-controller"
+        ],
+        "operationId": "calculateFullTranscript",
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/health": {
+      "get": {
+        "tags": [
+          "grade-calculation-controller"
+        ],
+        "operationId": "getHealthStatus",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ModuleDTO": {
+        "required": [
+          "gewichtung",
+          "isMasterThesis",
+          "moduleName",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "moduleName": {
+            "type": "string"
+          },
+          "note": {
+            "maximum": 5.0,
+            "exclusiveMaximum": false,
+            "minimum": 1.0,
+            "exclusiveMinimum": false,
+            "type": "number",
+            "format": "double"
+          },
+          "gewichtung": {
+            "minimum": 0.0,
+            "exclusiveMinimum": true,
+            "type": "number",
+            "format": "double"
+          },
+          "isMasterThesis": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "GradeResponse": {
+        "type": "object",
+        "properties": {
+          "gesamtNote": {
+            "type": "number",
+            "format": "double"
+          },
+          "zeugnisNote": {
+            "type": "number",
+            "format": "double"
+          },
+          "program": {
+            "type": "string"
+          },
+          "moduleCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string"
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "traceId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

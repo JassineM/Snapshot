@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>edu.fra.uas</groupId>
+  <artifactId>webapp-webx</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <packaging>pom</packaging>
+  <name>webapp-webx</name>
+
+  <modules>
+    <module>shared-library</module>
+    <module>api-gateway</module>
+    <module>error-handling-service</module>
+    <module>google-auth-service</module>
+    <module>grade-calculation</module>
+    <module>grade-capture-service</module>
+    <module>tenant-service</module>
+    <module>user-service/user-management-service</module>
+    <module>webX</module>
+  </modules>
+</project>

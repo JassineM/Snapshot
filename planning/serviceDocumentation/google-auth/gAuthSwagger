@@ -1,0 +1,193 @@
+Service Base URL
+http://localhost:8082 (Default local configuration)
+
+######################################################################
+######################################################################
+1. Authentication Flow
+###################################
+GET /auth/login
+Summary: Initiates the OAuth2 login flow. Generates the Google Authorization URL and PKCE security parameters.
+
+Request: None
+Response (200 OK):
+json
+{
+  "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=...&...",
+  "state": "uuid-string",
+  "codeVerifier": "pkce-verifier-string"
+}
+Action: Client must save codeVerifier and state, then redirect the browser to authorizationUrl.
+###################################
+POST /auth/token
+Summary: Exchanges the authorization code received from Google for an internal JWT.
+
+Headers: Content-Type: application/json
+Request Body:
+json
+{
+  "code": "4/0A...",       // Code from Google callback URL
+  "state": "...",          // State from Google callback URL
+  "codeVerifier": "..."    // Saved from /auth/login step
+}
+Response (200 OK):
+json
+{
+  "accessToken": "eyJhbGciOiJSUzI1NiIs...",
+  "expiresIn": 3600,
+  "tokenType": "Bearer"
+}
+Response (400 Bad Request): Invalid state or PKCE data not found.
+######################################################################
+######################################################################
+2. Token Management
+###################################
+POST /auth/refresh
+Summary: Generates a new Access Token using a valid existing token (acting as a refresh token).
+
+Headers: Content-Type: application/json
+Request Body:
+json
+{
+  "refreshToken": "eyJhbGciOiJSUzI1NiIs..."
+}
+Response (200 OK):
+json
+{
+  "accessToken": "eyJhbGciOiJSUzI1NiIs...", // New Token
+  "expiresIn": 3600,
+  "tokenType": "Bearer"
+}
+###################################
+POST /auth/validate
+Summary: Validates a JWT and returns its claims. Used by other services to check token validity.
+
+Headers: Content-Type: application/json
+Request Body:
+json
+{
+  "token": "eyJhbGciOiJSUzI1NiIs..."
+}
+Response (200 OK - Valid):
+json
+ Show full code block 
+{
+  "valid": true,
+  "claims": {
+    "sub": "user-id",
+    "email": "user@example.com",
+    "exp": 1700000000
+  }
+}
+Response (200 OK - Invalid):
+json
+{
+  "valid": false,
+  "error": "Token validation failed: ..."
+}
+###################################
+GET /auth/jwks
+Summary: Returns the JSON Web Key Set (JWKS) containing the RSA Public Key. Used by API Gateways or other services to verify JWT signatures without calling /validate.
+
+Response (200 OK):
+json
+ Show full code block 
+{
+  "keys": [
+    {
+      "kty": "RSA",
+      "use": "sig",
+      "alg": "RS256",
+      "kid": "key-id",
+      "n": "base64-modulus",
+      "e": "base64-exponent"
+    }
+  ]
+}
+######################################################################
+######################################################################
+
+3. User Information
+###################################
+GET /auth/user
+Summary: Returns the user details extracted from the current authenticated token.
+
+Headers: Authorization: Bearer <jwt_token>
+Response (200 OK):
+json
+{
+  "sub": "user-id",
+  "email": "user@example.com",
+  "name": "Test User"
+}
+Response (401 Unauthorized): If token is missing or invalid.
+###################################
+GET /auth/me
+Summary: Alternative endpoint to get current user info with metadata.
+
+Headers: Authorization: Bearer <jwt_token>
+Response (200 OK):
+json
+ Show full code block 
+{
+  "user": {
+    "sub": "user-id",
+    "email": "user@example.com"
+  },
+  "authenticatedAt": "2023-10-27T10:00:00Z"
+}
+######################################################################
+######################################################################
+
+4. Session Control
+###################################
+POST /auth/logout
+Summary: Logs out the user (clears server-side security context).
+
+Headers: Authorization: Bearer <jwt_token>
+Response (200 OK):
+json
+{
+  "message": "Logged out successfully"
+}
+###################################
+POST /auth/revoke
+Summary: Revokes the current token session.
+
+Headers: Authorization: Bearer <jwt_token>
+Response (200 OK):
+json
+{
+  "message": "Token revoked successfully",
+  "revokedAt": "2023-10-27T10:00:00Z"
+}
+######################################################################
+######################################################################
+
+5. System & Config
+###################################
+GET /auth/config
+Summary: Exposes public OAuth2 configuration details for frontend clients.
+
+Response (200 OK):
+json
+ Show full code block 
+{
+  "clientId": "google-client-id",
+  "redirectUri": "http://localhost:8082/login/oauth2/code/google",
+  "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth",
+  "scopes": ["openid", "email", "profile"],
+  "tokenExpiration": 3600
+}
+###################################
+GET /auth/health
+Summary: Service health check.
+
+Response (200 OK):
+json
+ Show full code block 
+{
+  "status": "UP",
+  "service": "google-auth-service",
+  "version": "1.0.0",
+  "timestamp": "..."
+}

@@ -1,0 +1,99 @@
+TODO:
+  - Webflux and spring-boot-starter-web cause safety issues -> fix
+
+
+
+1. Service Overview
+The google-auth-service acts as an Identity Provider (IdP) wrapper. Instead of the client application (frontend) handling the entire OAuth2 flow directly with Google and using Google's tokens for internal authorization, this service:
+
+Facilitates the OAuth2 flow with Google.
+Validates the Google identity.
+Issues its own custom JWT (JSON Web Token) signed with an internal RSA private key.
+This allows your microservices architecture to trust a single internal authority (this service) rather than validating Google tokens directly in every service.
+
+2. Authentication Flow & Request Structure
+The authentication process implements the Authorization Code Flow with PKCE (Proof Key for Code Exchange) for enhanced security.
+
+Step 1: Initiation (Client -> Server)
+The client asks the server to generate the necessary parameters to redirect the user to Google.
+
+Endpoint: GET /auth/login
+What happens internally:
+Generates a random state (UUID) to prevent CSRF.
+Generates PKCE data: A codeVerifier (random secret) and a codeChallenge (SHA-256 hash of the verifier).
+Stores the state and PKCEData in an in-memory HashMap.
+Constructs the Google Authorization URL.
+Response:
+json
+{
+  "authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth?client_id=...&...",
+  "state": "generated-uuid-state",
+  "codeVerifier": "generated-pkce-verifier"
+}
+Client Action: The client must save the codeVerifier and redirect the user's browser to the authorizationUrl.
+Step 2: Google Callback (User -> Google -> Client)
+The user logs in at Google. Google redirects the user back to the client (e.g., http://localhost:8082/login/oauth2/code/google) with a code and state in the URL parameters.
+
+Step 3: Token Exchange (Client -> Server)
+The client sends the code received from Google back to this service to finalize the login.
+
+Endpoint: POST /auth/token
+Headers: Content-Type: application/json
+Request Body:
+json
+{
+  "code": "4/0A...",       // The code received from Google URL
+  "state": "...",          // The state received from Google URL
+  "codeVerifier": "..."    // The verifier saved from Step 1
+}
+What happens internally:
+Validation: Checks if the state matches the one stored in memory.
+PKCE Retrieval: Retrieves the PKCEData associated with that state.
+Google Exchange: Sends a POST request to Google (https://oauth2.googleapis.com/token) containing the code, client_secret, and code_verifier.
+User Extraction: Decodes the id_token returned by Google to get user details (email, sub, name).
+Minting Token: Generates a new internal JWT.
+3. How the Token is Created
+The service does not simply pass the Google token to the client. It creates a completely new JWT representing the user's identity within your system.
+
+Library: Uses io.jsonwebtoken (JJWT).
+Signing Algorithm: RS256 (RSA Signature with SHA-256). This is an asymmetric algorithm, meaning the token is signed with a Private Key and can be verified by other services using the corresponding Public Key.
+Token Contents (Claims):
+Subject (sub): The user ID.
+Issued At (iat): Current timestamp.
+Expiration (exp): Current time + jwtExpiration (default 3600s).
+Custom Claims: email, name.
+Header: Includes a kid (Key ID) to help verifiers identify which key to use.
+Important Note on Implementation: In the provided AuthController.java, the method extractUserInfoFromToken currently returns mock data despite decoding the token structure:
+
+java
+ Show full code block 
+// From AuthController.java
+return Map.of(
+    "sub", "user-id",
+    "email", "user@example.com",
+    "name", "Test User"
+);
+This means currently, every logged-in user will receive a token identifying them as "Test User" with ID "user-id". In a production scenario, this map should be populated with the actual data parsed from the payload string.
+
+4. How the Token is Returned
+If the exchange is successful, the POST /auth/token endpoint returns:
+
+json
+{
+  "accessToken": "eyJhbGciOiJSUzI1NiIs...", // The signed JWT string
+  "expiresIn": 3600,
+  "tokenType": "Bearer"
+}
+5. Token Verification (For other services)
+Since the token is signed with a private key held only by this service, other microservices (like the API Gateway) need a way to verify it.
+
+Endpoint: GET /auth/jwks
+Function: Returns the JSON Web Key Set (JWKS) containing the RSA Public Key (n modulus and e exponent).
+Usage: Other services configure their security to fetch keys from this endpoint. When they receive a JWT, they use this public key to verify the signature ensures the token was issued by google-auth-service and hasn't been tampered with.
+6. Summary of Key Endpoints
+Endpoint	Method	Purpose
+/auth/login	GET	Generates OAuth URL and PKCE secrets.
+/auth/token	POST	Exchanges Google code for internal JWT.
+/auth/refresh	POST	Issues a new JWT if the old one is valid (refresh logic).
+/auth/validate	POST	Checks if a JWT is valid and returns its claims.
+/auth/jwks	GET	Exposes Public Key for other services to verify tokens.

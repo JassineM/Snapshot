@@ -1,0 +1,35 @@
+syntax = "proto3";
+// Paketname für die generierten Java-Klassen
+option java_package = "edu.fra.uas.grade_calculation";
+option java_multiple_files = true;
+
+// Definition des Dienstes
+service GradeService {
+  // Methode zur Berechnung der Note
+  rpc CalculateGrade (GradeRequest) returns (GradeResponse);
+}
+
+// Studiengänge zur Auswahl der Logik
+enum StudyProgram {
+  ARCHITEKTUR = 0;
+  SUCHTTHERAPIE = 1;
+}
+
+// Datenstruktur für ein einzelnes Modul
+message Module {
+  double note = 1;           // Note des Moduls (Ni)
+  double gewichtung = 2;    // Gewichtungsfaktor (Gi) - wichtig für Architektur
+  bool is_master_thesis = 3; // Kennzeichen für Master-Thesis - wichtig für Suchttherapie
+}
+
+// Anfrage-Objekt
+message GradeRequest {
+  StudyProgram program = 1;
+  repeated Module modules = 2; // Ermöglicht vorläufige Noten durch variable Anzahl an Modulen
+}
+
+// Antwort-Objekt
+message GradeResponse {
+  double gesamt_note = 1;    // Der berechnete Wert
+  string zeugnis_note = 2;   // Formatiert (z.B. eine Nachkommastelle ohne Rundung)
+}

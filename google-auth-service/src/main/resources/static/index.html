@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+    <title>Authentication Successful - WebX</title>
+    <meta name="description" content="Complete your login by returning to the terminal."/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <base href="/"/>
+    <link rel="stylesheet" type="text/css" href="/webjars/bootstrap/css/bootstrap.min.css"/>
+    <script type="text/javascript" src="/webjars/jquery/jquery.min.js"></script>
+    <script type="text/javascript" src="/webjars/bootstrap/js/bootstrap.min.js"></script>
+    <style>
+        body {
+            background-color: #f8f9fa;
+            padding-top: 4rem;
+        }
+        .container {
+            max-width: 720px;
+            background-color: #fff;
+            padding: 2rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 0.5rem 1rem rgba(0,0,0,.1);
+        }
+        h1 {
+            color: #28a745; /* A success green */
+        }
+        #callback-url {
+            word-wrap: break-word;
+            background-color: #e9ecef;
+            padding: 0.75rem;
+            border-radius: 0.25rem;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+	<div class="container text-center">
+        <h1 class="mb-3">✓ Authentication Successful</h1>
+        <p class="lead">You have successfully authenticated with Google.</p>
+        <hr>
+        <h2 class="h4 mt-4">Next Step: Complete Login in Terminal</h2>
+        <p>To complete the login process, please copy the <strong>entire URL</strong> from your browser's address bar and paste it into your terminal application.</p>
+        
+        <div class="mt-4 text-left">
+            <label for="callback-url" class="font-weight-bold">Your full callback URL:</label>
+            <div id="callback-url" class="p-2"></div>
+            <small class="form-text text-muted">Click the text above to select it, then copy (Ctrl+C or Cmd+C).</small>
+        </div>
+
+        <p class="mt-5 text-muted">You can now close this browser window.</p>
+    </div>
+
+    <script type="text/javascript">
+        // Display the current full URL in the designated div
+        document.getElementById('callback-url').textContent = window.location.href;
+    </script>
+</body>
+</html>

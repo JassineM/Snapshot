@@ -1,0 +1,975 @@
+
+
+# GraphQL Schema - !PLANNED! for WebX API Gateway
+
+
+# Version: 1.0.0-DRAFT
+# Status: POSSIBLE future Implementation (Placeholder)
+# 
+# This schema demonstrates the intended GraphQL API structure for grade management 
+# and user queries across the distributed microservices.
+# It enables flexible, hierarchical data fetching with minimal over/under-fetching.
+
+# It is NOT a final demonstration of the upcoming GraphQL API structure, just an idea
+
+# ============================================================================
+# SCALARS & ENUMS
+# ============================================================================
+
+"""
+ISO 8601 DateTime format: YYYY-MM-DDTHH:mm:ss[.SSS]Z
+"""
+scalar DateTime
+
+"""
+ISO 8601 Date format: YYYY-MM-DD
+"""
+scalar Date
+
+"""
+User role in the system
+"""
+enum UserRole {
+  STUDENT
+  LECTURER
+  EXAMINER
+  ADMIN
+}
+
+"""
+Program type / degree level
+"""
+enum ProgramType {
+  BACHELOR
+  MASTER
+}
+
+"""
+Grade status in the system
+"""
+enum GradeStatus {
+  RECORDED
+  VERIFIED
+  PUBLISHED
+  CONTESTED
+  WITHDRAWN
+}
+
+"""
+Calculation status
+"""
+enum CalculationStatus {
+  SUCCESS
+  FAILED
+  PENDING
+  ERROR
+}
+
+# ============================================================================
+# INPUT TYPES
+# ============================================================================
+
+"""
+Input for creating a new user
+"""
+input CreateUserInput {
+  firstname: String!
+  lastname: String!
+  email: String!
+  role: UserRole!
+}
+
+"""
+Input for updating user information
+"""
+input UpdateUserInput {
+  id: ID!
+  firstname: String
+  lastname: String
+  email: String
+  role: UserRole
+}
+
+"""
+Input for module in grade calculation
+"""
+input ModuleInput {
+  moduleName: String!
+  note: Float!
+  gewichtung: Float!
+  isMasterThesis: Boolean!
+  description: String
+}
+
+"""
+Input for capturing a grade
+"""
+input CaptureGradeInput {
+  studentId: ID!
+  moduleId: ID!
+  grade: Float!
+  semester: String!
+  attempt: Int!
+  lecturerId: ID!
+}
+
+"""
+Input for grade calculation simulation
+"""
+input SimulateGradesInput {
+  modules: [ModuleInput!]!
+  programType: ProgramType!
+}
+
+"""
+Pagination input
+"""
+input PaginationInput {
+  page: Int! = 1
+  pageSize: Int! = 20
+}
+
+# ============================================================================
+# TYPES - USER & AUTHENTICATION
+# ============================================================================
+
+"""
+User in the system - aggregates data from User Management Service
+"""
+type User {
+  id: ID!
+  firstname: String!
+  lastname: String!
+  email: String!
+  role: UserRole!
+  
+  # Related data (IPC to other services)
+  grades: [Grade!]! @requires(fields: "id")
+  gradeHistory: [Grade!]! @requires(fields: "id")
+  program: Program @requires(fields: "id")
+  transcript: GradeTranscript @requires(fields: "id")
+  
+  # Metadata
+  createdAt: DateTime!
+  updatedAt: DateTime
+  lastLogin: DateTime
+}
+
+"""
+Paginated user list
+"""
+type UserConnection {
+  totalCount: Int!
+  pageInfo: PageInfo!
+  edges: [UserEdge!]!
+}
+
+type UserEdge {
+  cursor: String!
+  node: User!
+}
+
+# ============================================================================
+# TYPES - GRADES & CALCULATION
+# ============================================================================
+
+"""
+Grade entry - from Grade Capture Service
+"""
+type Grade {
+  id: ID!
+  studentId: ID!
+  moduleId: ID!
+  grade: Float! # 1.0-5.0
+  semester: String! # e.g., "WS-2025", "SS-2026"
+  attempt: Int! # attempt number
+  lecturerId: ID!
+  status: GradeStatus!
+  
+  # Related data
+  module: Module
+  student: User
+  lecturer: User
+  
+  # Metadata
+  capturedAt: DateTime!
+  verifiedAt: DateTime
+  publishedAt: DateTime
+}
+
+"""
+Single module with its specifications
+"""
+type Module {
+  id: ID!
+  moduleName: String!
+  ects: Int!
+  weight: Float!
+  isMandatory: Boolean!
+  description: String
+  
+  # Related data
+  program: Program!
+  grades: [Grade!]!
+  
+  # Metadata
+  createdAt: DateTime!
+}
+
+"""
+Grade calculation result
+"""
+type GradeCalculation {
+  id: ID!
+  gesamtNote: Float! # Raw calculated grade
+  zeugnisNote: Float! # Certificate/official grade
+  program: ProgramType!
+  moduleCount: Int!
+  status: CalculationStatus!
+  modules: [Module!]!
+  
+  # Metadata
+  calculatedAt: DateTime!
+  traceId: String # For distributed tracing
+}
+
+"""
+Complete transcript/GPA summary for a student
+"""
+type GradeTranscript {
+  studentId: ID!
+  student: User!
+  program: Program!
+  
+  # Overall statistics
+  overallGPA: Float!
+  totalECTS: Int!
+  gradeCount: Int!
+  
+  # Detailed calculations
+  architectureGPA: Float # If student is in Architecture program
+  suchttherapieGPA: Float # If student is in Suchttherapie program
+  
+  # All grades
+  grades: [Grade!]!
+  
+  # Metadata
+  generatedAt: DateTime!
+  validUntil: DateTime
+}
+
+"""
+Grade simulation result for "what-if" scenarios
+"""
+type GradeSimulation {
+  originalGPA: Float!
+  simulatedGPA: Float!
+  difference: Float!
+  
+  # Breakdown by module
+  modules: [ModuleGradeInfo!]!
+  
+  # Scenario info
+  program: ProgramType!
+  createdAt: DateTime!
+}
+
+"""
+Module grade information in simulation
+"""
+type ModuleGradeInfo {
+  moduleName: String!
+  currentGrade: Float
+  simulatedGrade: Float!
+  weight: Float!
+  contribution: Float! # Weight contribution to total GPA
+}
+
+# ============================================================================
+# TYPES - PROGRAM & TENANT
+# ============================================================================
+
+"""
+Study program / Tenant - from Tenant Service
+"""
+type Program {
+  id: ID!
+  name: String!
+  key: String! # e.g., "arch-ba", "sucht-ma"
+  description: String
+  type: ProgramType!
+  
+  # PO (Prüfungsordnung) versions
+  poVersions: [PoVersion!]!
+  currentPoVersion: PoVersion!
+  
+  # Students enrolled
+  students: [User!]!
+  
+  # Metadata
+  createdAt: DateTime!
+  updatedAt: DateTime
+}
+
+"""
+Examination Regulation (Prüfungsordnung) version
+"""
+type PoVersion {
+  id: ID!
+  program: Program!
+  version: String! # e.g., "2.0", "3.1"
+  effectiveDate: Date!
+  
+  # Modules defined in this PO version
+  modules: [Module!]!
+  
+  # Module count
+  totalModules: Int!
+  totalECTS: Int!
+  
+  # Rules & calculations
+  gradeCalculationRule: String! # e.g., "weighted_average", "thesis_3x"
+  
+  # Metadata
+  createdAt: DateTime!
+  updatedAt: DateTime
+}
+
+# ============================================================================
+# TYPES - PAGINATION & METADATA
+# ============================================================================
+
+"""
+Page info for pagination
+"""
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String!
+  endCursor: String!
+}
+
+"""
+Distributed trace info
+"""
+type TraceInfo {
+  traceId: String!
+  spanId: String!
+  timestamp: DateTime!
+}
+
+# ============================================================================
+# ROOT QUERY TYPE
+# ============================================================================
+
+type Query {
+  # ========== USER QUERIES ==========
+  
+  """
+  Get a single user by ID
+  
+  Example:
+  query {
+    user(id: "1") {
+      id
+      firstname
+      email
+      role
+    }
+  }
+  """
+  user(id: ID!): User
+  
+  """
+  Get current authenticated user
+  
+  Example:
+  query {
+    me {
+      id
+      firstname
+      email
+      program { name }
+    }
+  }
+  """
+  me: User
+  
+  """
+  List all users with pagination and filtering
+  
+  Example:
+  query {
+    users(role: STUDENT, pagination: {page: 1, pageSize: 10}) {
+      totalCount
+      edges {
+        node { id firstname email }
+      }
+    }
+  }
+  """
+  users(
+    role: UserRole
+    pagination: PaginationInput = {page: 1, pageSize: 20}
+  ): UserConnection!
+  
+  """
+  Search users by email or name
+  
+  Example:
+  query {
+    userSearch(query: "john") {
+      id
+      firstname
+      email
+    }
+  }
+  """
+  userSearch(query: String!): [User!]!
+  
+  # ========== GRADE QUERIES ==========
+  
+  """
+  Get grades for a specific student
+  
+  Example:
+  query {
+    studentGrades(studentId: "1") {
+      id
+      moduleName
+      grade
+      semester
+      status
+    }
+  }
+  """
+  studentGrades(
+    studentId: ID!
+    semester: String
+    pagination: PaginationInput
+  ): [Grade!]!
+  
+  """
+  Get all grades by module
+  
+  Example:
+  query {
+    gradesByModule(moduleId: "5") {
+      grade
+      student { firstname lastname }
+      semester
+    }
+  }
+  """
+  gradesByModule(
+    moduleId: ID!
+    pagination: PaginationInput
+  ): [Grade!]!
+  
+  """
+  Get a single grade entry
+  """
+  grade(id: ID!): Grade
+  
+  # ========== TRANSCRIPT & CALCULATION QUERIES ==========
+  
+  """
+  Get complete transcript for a student
+  
+  Example:
+  query {
+    transcript(studentId: "1") {
+      overallGPA
+      totalECTS
+      program { name }
+      grades {
+        moduleName
+        grade
+        semester
+      }
+    }
+  }
+  """
+  transcript(studentId: ID!): GradeTranscript
+  
+  """
+  Calculate grades for Architecture program
+  
+  Example:
+  query {
+    calculateArchitectureGrade(modules: [
+      {moduleName: "Entwurf 1", note: 2.0, gewichtung: 2.0, isMasterThesis: false}
+    ]) {
+      gesamtNote
+      zeugnisNote
+      status
+    }
+  }
+  """
+  calculateArchitectureGrade(modules: [ModuleInput!]!): GradeCalculation!
+  
+  """
+  Calculate grades for Addiction Therapy (Master) program
+  Special rule: Thesis counts 3x
+  """
+  calculateSuchttherapieGrade(modules: [ModuleInput!]!): GradeCalculation!
+  
+  """
+  Simulate GPA with what-if scenarios
+  
+  Example:
+  query {
+    simulateGrades(input: {
+      modules: [
+        {moduleName: "Current Module", note: 2.0, gewichtung: 2.0, isMasterThesis: false},
+        {moduleName: "Future Module", note: 2.5, gewichtung: 2.5, isMasterThesis: false}
+      ],
+      programType: BACHELOR
+    }) {
+      originalGPA
+      simulatedGPA
+      difference
+    }
+  }
+  """
+  simulateGrades(input: SimulateGradesInput!): GradeSimulation!
+  
+  # ========== PROGRAM & MODULE QUERIES ==========
+  
+  """
+  Get a single program/tenant
+  
+  Example:
+  query {
+    program(key: "arch-ba") {
+      name
+      type
+      modules {
+        moduleName
+        ects
+        weight
+      }
+    }
+  }
+  """
+  program(key: String!): Program
+  program_byId(id: ID!): Program
+  
+  """
+  List all programs
+  
+  Example:
+  query {
+    programs {
+      id
+      name
+      key
+      type
+    }
+  }
+  """
+  programs(type: ProgramType): [Program!]!
+  
+  """
+  Get a specific PO version
+  """
+  poVersion(id: ID!): PoVersion
+  
+  """
+  List all PO versions for a program
+  """
+  poVersionsByProgram(programKey: String!): [PoVersion!]!
+  
+  """
+  Get module details
+  """
+  module(id: ID!): Module
+  
+  """
+  List modules for a PO version
+  """
+  modulesByPoVersion(poVersionId: ID!): [Module!]!
+  
+  # ========== ANALYTICS & REPORTING QUERIES ==========
+  
+  """
+  Get grade statistics for a program
+  
+  Example:
+  query {
+    programStatistics(programKey: "arch-ba") {
+      averageGPA
+      studentCount
+      passRate
+    }
+  }
+  """
+  programStatistics(programKey: String!): ProgramStatistics
+  
+  """
+  Get module statistics (distribution of grades)
+  """
+  moduleStatistics(moduleId: ID!): ModuleStatistics
+  
+  """
+  List top students by GPA
+  """
+  topStudents(
+    programKey: String
+    limit: Int = 10
+  ): [User!]!
+}
+
+# ============================================================================
+# ROOT MUTATION TYPE
+# ============================================================================
+
+type Mutation {
+  # ========== USER MUTATIONS ==========
+  
+  """
+  Create a new user
+  
+  Example:
+  mutation {
+    createUser(input: {
+      firstname: "John"
+      lastname: "Doe"
+      email: "john.doe@example.com"
+      role: STUDENT
+    }) {
+      id
+      email
+      role
+    }
+  }
+  """
+  createUser(input: CreateUserInput!): User!
+  
+  """
+  Update user information
+  """
+  updateUser(input: UpdateUserInput!): User!
+  
+  """
+  Delete a user
+  """
+  deleteUser(id: ID!): Boolean!
+  
+  """
+  Assign user to a program
+  """
+  assignUserToProgram(userId: ID!, programKey: String!): User!
+  
+  # ========== GRADE MUTATIONS ==========
+  
+  """
+  Capture/record a grade
+  
+  Example:
+  mutation {
+    captureGrade(input: {
+      studentId: "1"
+      moduleId: "5"
+      grade: 2.0
+      semester: "WS-2025"
+      attempt: 1
+      lecturerId: "10"
+    }) {
+      id
+      grade
+      status
+      capturedAt
+    }
+  }
+  """
+  captureGrade(input: CaptureGradeInput!): Grade!
+  
+  """
+  Update a grade
+  """
+  updateGrade(id: ID!, grade: Float!): Grade!
+  
+  """
+  Delete a grade
+  """
+  deleteGrade(id: ID!): Boolean!
+  
+  """
+  Verify/publish a grade
+  """
+  publishGrade(id: ID!): Grade!
+  
+  """
+  Contest/dispute a grade
+  """
+  contestGrade(id: ID!, reason: String!): Grade!
+  
+  # ========== PROGRAM & MODULE MUTATIONS ==========
+  
+  """
+  Create a new program
+  """
+  createProgram(
+    name: String!
+    key: String!
+    description: String
+    type: ProgramType!
+  ): Program!
+  
+  """
+  Create a new PO version
+  """
+  createPoVersion(
+    programKey: String!
+    version: String!
+    effectiveDate: Date!
+  ): PoVersion!
+  
+  """
+  Add a module to a PO version
+  """
+  createModule(
+    poVersionId: ID!
+    moduleName: String!
+    ects: Int!
+    weight: Float!
+    isMandatory: Boolean!
+    description: String
+  ): Module!
+}
+
+# ============================================================================
+# SUBSCRIPTION TYPE (Real-time Updates)
+# ============================================================================
+
+type Subscription {
+  # ========== GRADE SUBSCRIPTIONS ==========
+  
+  """
+  Subscribe to new grade captures
+  Real-time updates when a grade is recorded
+  
+  Example:
+  subscription {
+    gradeRecorded(moduleId: "5") {
+      id
+      grade
+      student { firstname lastname }
+      capturedAt
+    }
+  }
+  """
+  gradeRecorded(moduleId: ID!): Grade!
+  
+  """
+  Subscribe to grade updates (verification, publication)
+  """
+  gradeUpdated(studentId: ID!): Grade!
+  
+  """
+  Subscribe to transcript changes
+  Notifies when student's GPA changes
+  """
+  transcriptUpdated(studentId: ID!): GradeTranscript!
+  
+  # ========== USER SUBSCRIPTIONS ==========
+  
+  """
+  Subscribe to user creation events
+  """
+  userCreated: User!
+  
+  """
+  Subscribe to user role/program assignment changes
+  """
+  userAssigned(programKey: String): User!
+}
+
+# ============================================================================
+# ADDITIONAL TYPES FOR ANALYTICS
+# ============================================================================
+
+"""
+Program-level statistics
+"""
+type ProgramStatistics {
+  programKey: String!
+  program: Program!
+  
+  # Grade statistics
+  averageGPA: Float!
+  medianGPA: Float!
+  highestGPA: Float!
+  lowestGPA: Float!
+  standardDeviation: Float!
+  
+  # Student statistics
+  totalStudents: Int!
+  activeStudents: Int!
+  
+  # Pass/fail statistics
+  passRate: Float! # Percentage with GPA >= 4.0
+  failRate: Float!
+  
+  # Temporal info
+  updatedAt: DateTime!
+}
+
+"""
+Module-level statistics
+"""
+type ModuleStatistics {
+  moduleId: ID!
+  module: Module!
+  
+  # Grade distribution
+  averageGrade: Float!
+  medianGrade: Float!
+  gradeDistribution: GradeDistribution!
+  
+  # Enrollment
+  totalAttempts: Int!
+  totalPassed: Int!
+  passRate: Float!
+  
+  # Temporal info
+  updatedAt: DateTime!
+}
+
+"""
+Grade distribution histogram
+"""
+type GradeDistribution {
+  excellent: Int! # 1.0-1.5
+  good: Int! # 1.6-2.5
+  satisfactory: Int! # 2.6-3.5
+  acceptable: Int! # 3.6-4.0
+  failed: Int! # 4.1-5.0
+}
+
+# ============================================================================
+# DIRECTIVES
+# ============================================================================
+
+"""
+Directive to mark fields that require specific authorization
+"""
+directive @authorize(roles: [UserRole!]) on FIELD_DEFINITION
+
+"""
+Directive to indicate fields that depend on other fields for data fetching (IPC)
+"""
+directive @requires(fields: [String!]!) on FIELD_DEFINITION
+
+"""
+Directive for caching hints
+"""
+directive @cached(ttl: Int = 300) on FIELD_DEFINITION
+
+# ============================================================================
+# NOTES & IMPLEMENTATION DETAILS
+# ============================================================================
+
+# IMPLEMENTATION NOTES:
+# 
+# 1. IPC INTEGRATION:
+#    - User type aggregates data from User Management Service (8083)
+#    - Grade type aggregates data from Grade Capture Service (8086)
+#    - GradeCalculation uses Grade Calculation Service (8084)
+#    - Program/Module use Tenant Service (8085)
+#    - The @requires directive indicates cross-service dependencies
+#
+# 2. AUTHORIZATION:
+#    - Students can only query their own grades and transcript
+#    - Lecturers can query grades for their modules
+#    - Examiners can view all grades
+#    - Admins have full access
+#    - Implement with Spring Security + GraphQL authorization
+#
+# 3. CACHING:
+#    - Program and Module data rarely changes (cache longer)
+#    - User and Grade data changes frequently (cache shorter)
+#    - Use @cached directive for hints to client/server
+#
+# 4. BATCHING:
+#    - Use DataLoader pattern to batch N+1 queries
+#    - E.g., when fetching students with grades
+#
+# 5. ERROR HANDLING:
+#    All mutations should return Union types with success/error:
+#    union CreateUserResult = User | ValidationError | ServerError
+#
+# 6. FEDERATION:
+#    Consider Apollo Federation if multiple GraphQL services needed
+#
+# 7. REAL-TIME UPDATES:
+#    Subscriptions require WebSocket support
+#    Implement with Spring GraphQL + WebSocket
+#
+# ============================================================================
+
+# EXAMPLE QUERIES FOR DOCUMENTATION:
+#
+# Query 1: Get student with all grades and transcript
+# {
+#   user(id: "1") {
+#     id
+#     firstname
+#     lastname
+#     email
+#     program { name key }
+#     grades {
+#       moduleName
+#       grade
+#       semester
+#       status
+#     }
+#     transcript {
+#       overallGPA
+#       totalECTS
+#     }
+#   }
+# }
+#
+# Query 2: Get program with statistics
+# {
+#   program(key: "arch-ba") {
+#     name
+#     type
+#     students { id firstname }
+#     modules { moduleName ects }
+#   }
+#   programStatistics(programKey: "arch-ba") {
+#     averageGPA
+#     passRate
+#     totalStudents
+#   }
+# }
+#
+# Mutation: Capture grade
+# mutation {
+#   captureGrade(input: {
+#     studentId: "1"
+#     moduleId: "5"
+#     grade: 2.5
+#     semester: "WS-2025"
+#     attempt: 1
+#     lecturerId: "10"
+#   }) {
+#     id
+#     grade
+#     status
+#     capturedAt
+#   }
+# }
+#
+# Subscription: Real-time grade updates
+# subscription {
+#   gradeRecorded(moduleId: "5") {
+#     id
+#     grade
+#     student { firstname lastname }
+#     capturedAt
+#   }
+# }

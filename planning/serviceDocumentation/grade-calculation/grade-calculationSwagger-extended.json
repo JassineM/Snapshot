@@ -1,0 +1,676 @@
+{
+  "openapi": "3.0.1",
+  "info": {
+    "title": "Grade Calculation Service",
+    "version": "1.0.0",
+    "description": "Microservice für die Notenberechnung (Architektur/Suchttherapie Studiengang). Berechnet Gesamtnoten, Zeugnisnoten und simuliert GPAs basierend auf Modulnoten und deren Gewichtungen.",
+    "contact": {
+      "name": "API Support",
+      "email": "support@example.com"
+    },
+    "x-service-info": {
+      "serviceName": "grade-calculation",
+      "port": 8084,
+      "healthCheck": "/api/v1/calculation/health",
+      "apiDocumentation": "/api-docs",
+      "swaggerUI": "/swagger-ui/index.html"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8084",
+      "description": "Development Server"
+    },
+    {
+      "url": "http://grade-calculation:8084",
+      "description": "Docker/Internal Network"
+    },
+    {
+      "url": "http://api-gateway:8080/grade-calculation",
+      "description": "Via API Gateway"
+    }
+  ],
+  "paths": {
+    "/api/v1/calculation/health": {
+      "get": {
+        "tags": [
+          "Health & Monitoring"
+        ],
+        "summary": "Health Check",
+        "description": "Überprüft ob der Service aktiv und bereit ist. Verwenden Sie diesen Endpoint für Liveness/Readiness Probes.",
+        "operationId": "getHealthStatus",
+        "responses": {
+          "200": {
+            "description": "Service ist aktiv",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "example": "Grade Calculation Service is up and running"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service ist nicht verfügbar"
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/architecture": {
+      "post": {
+        "tags": [
+          "Grade Calculation"
+        ],
+        "summary": "Architektur-Note berechnen",
+        "description": "Berechnet die Gesamtnote und Zeugnisnote für den **Architektur-Studiengang (Bachelor)**.\n\n**Berechnungsformel:**\n```\nGesamtNote = Sum(Note × Gewichtung) / Sum(Gewichtungen)\nZeugnisNote = floor(GesamtNote × 10) / 10\n```\n\n**Noten-Skala:** 1.0 (Sehr gut) bis 5.0 (Nicht genügend)\n\n**Beispiel Berechnung:**\n```json\nModule: [\n  {\"moduleName\": \"Entwurf 1\", \"note\": 2.0, \"gewichtung\": 2.0},\n  {\"moduleName\": \"Konstruktion 1\", \"note\": 1.5, \"gewichtung\": 1.5}\n]\nBerechnung: (2.0×2 + 1.5×1.5) / (2.0 + 1.5) = 5.5 / 3.5 = 1.571\nZeugnisNote: floor(1.571 × 10) / 10 = 1.5\n```",
+        "operationId": "calculateArchitectureGrade",
+        "requestBody": {
+          "description": "Array von Modulnoten mit Gewichtungen",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/ModuleDTO"
+                }
+              },
+              "examples": {
+                "simple": {
+                  "summary": "Zwei Module",
+                  "value": [
+                    {
+                      "moduleName": "Entwurf 1",
+                      "note": 2.0,
+                      "gewichtung": 2.0,
+                      "isMasterThesis": false
+                    },
+                    {
+                      "moduleName": "Konstruktion 1",
+                      "note": 1.5,
+                      "gewichtung": 1.5,
+                      "isMasterThesis": false
+                    }
+                  ]
+                },
+                "complete": {
+                  "summary": "Mit optionalen Feldern",
+                  "value": [
+                    {
+                      "moduleName": "Entwurf 1",
+                      "note": 2.0,
+                      "gewichtung": 2.0,
+                      "isMasterThesis": false,
+                      "description": "Grundlagen des Entwurfs"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Erfolgreich berechnet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Erfolgreiche Antwort",
+                    "value": {
+                      "gesamtNote": 1.57,
+                      "zeugnisNote": 1.5,
+                      "program": "Architecture (Bachelor)",
+                      "moduleCount": 2,
+                      "status": "SUCCESS",
+                      "calculatedAt": "2026-01-23T14:23:31.162563",
+                      "traceId": "e75e80c4-ea9e-4db8-90a6-11babc96fb42"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Eingabe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                },
+                "examples": {
+                  "invalidNote": {
+                    "summary": "Note außerhalb 1-5 Bereich",
+                    "value": {
+                      "timestamp": "2026-01-23T14:23:31.162563",
+                      "status": 400,
+                      "error": "Bad Request",
+                      "message": "Invalid input",
+                      "path": "/api/v1/calculation/architecture",
+                      "traceId": "e75e80c4-ea9e-4db8-90a6-11babc96fb42",
+                      "fieldErrors": [
+                        {
+                          "field": "note",
+                          "rejectedValue": 6.0,
+                          "message": "Note muss zwischen 1.0 und 5.0 liegen"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Serverfehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/suchttherapie": {
+      "post": {
+        "tags": [
+          "Grade Calculation"
+        ],
+        "summary": "Suchttherapie-Note berechnen",
+        "description": "Berechnet die Gesamtnote und Zeugnisnote für den **Suchttherapie-Studiengang (Master)**.\n\n**Besonderheit:** Die Master-Thesis wird **dreifach gewichtet** in der Berechnung.\n\n**Berechnungsformel:**\n```\nGesamtNote = (Sum(Note × Gewichtung) + 3×ThesisNote) / (Sum(Gewichtungen) + 3)\nZeugnisNote = floor(GesamtNote × 10) / 10\n```\n\n**Beispiel:**\n```json\nModule: [\n  {\"moduleName\": \"Beratung\", \"note\": 1.5, \"gewichtung\": 1.0, \"isMasterThesis\": false},\n  {\"moduleName\": \"Master Thesis\", \"note\": 1.0, \"gewichtung\": 1.0, \"isMasterThesis\": true}\n]\nBerechnung: (1.5×1 + 3×1.0) / (1 + 3) = 4.5 / 4 = 1.125\nZeugnisNote: floor(1.125 × 10) / 10 = 1.1\n```",
+        "operationId": "calculateSuchttherapieGrade",
+        "requestBody": {
+          "description": "Array von Modulnoten. Mindestens ein Modul mit isMasterThesis=true erforderlich.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/ModuleDTO"
+                }
+              },
+              "examples": {
+                "withThesis": {
+                  "summary": "Mit Master-Thesis",
+                  "value": [
+                    {
+                      "moduleName": "Beratung und Therapie",
+                      "note": 1.5,
+                      "gewichtung": 1.0,
+                      "isMasterThesis": false
+                    },
+                    {
+                      "moduleName": "Master Thesis",
+                      "note": 1.0,
+                      "gewichtung": 1.0,
+                      "isMasterThesis": true,
+                      "description": "Abschlussarbeit zum Thema Suchtberatung"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Erfolgreich berechnet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Erfolgreiche Antwort",
+                    "value": {
+                      "gesamtNote": 1.125,
+                      "zeugnisNote": 1.1,
+                      "program": "Suchttherapie (Master)",
+                      "moduleCount": 2,
+                      "status": "SUCCESS",
+                      "calculatedAt": "2026-01-23T14:23:38.352367",
+                      "traceId": "c94226ca-b39d-48e0-bec4-fab79ee0d7f5"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Eingabe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Serverfehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/simulate": {
+      "post": {
+        "tags": [
+          "Grade Calculation"
+        ],
+        "summary": "GPA simulieren",
+        "description": "Erlaubt Studierenden, hypothetische Noten zu testen und die resultierende GPA zu sehen.\n\n**Auto-Detection:** Der Studiengang wird automatisch basierend auf `isMasterThesis`-Feld erkannt:\n- Wenn `isMasterThesis=true` → **Suchttherapie (Master)**\n- Wenn `isMasterThesis=false` → **Architektur (Bachelor)**\n\nDies ist nützlich für GPA-Prognose und Planung.",
+        "operationId": "simulateGPA",
+        "requestBody": {
+          "description": "Hypothetische Modulnoten zur Simulation",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/ModuleDTO"
+                }
+              },
+              "examples": {
+                "bachelor": {
+                  "summary": "Architektur-Szenario",
+                  "value": [
+                    {
+                      "moduleName": "Hypothetisch: Entwurf mit 1.0",
+                      "note": 1.0,
+                      "gewichtung": 2.0,
+                      "isMasterThesis": false
+                    }
+                  ]
+                },
+                "master": {
+                  "summary": "Suchttherapie-Szenario",
+                  "value": [
+                    {
+                      "moduleName": "Szenario: Perfekte Thesis",
+                      "note": 1.0,
+                      "gewichtung": 1.0,
+                      "isMasterThesis": true
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Simulation erfolgreich",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                },
+                "examples": {
+                  "simulation": {
+                    "summary": "Simulations-Ergebnis",
+                    "value": {
+                      "gesamtNote": 1.0,
+                      "zeugnisNote": 1.0,
+                      "program": "Architecture (Bachelor)",
+                      "moduleCount": 1,
+                      "status": "SIMULATION",
+                      "calculatedAt": "2026-01-23T14:23:45.123456",
+                      "traceId": "sim-12345-67890-abcdef"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Eingabe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Serverfehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calculation/student/{studentId}": {
+      "get": {
+        "tags": [
+          "Student Data"
+        ],
+        "summary": "Vollständigen Notenspiegel abrufen",
+        "description": "Ruft den kompletten Notenspiegel eines Studierenden ab (Integration mit Grade-Capture-Service erforderlich).\n\n**Status:** DERZEIT NOT IMPLEMENTED - Benötigt Integration mit Grade-Capture-Service für Datenabruf.\n\n**Geplante Funktionalität:**\n- Abruft alle Noten für Studierende basierend auf StudentId\n- Gibt kompletten Notenspiegel mit Berechnungen zurück\n- Integriert mit Grade-Capture-Service",
+        "operationId": "calculateFullTranscript",
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "path",
+            "description": "Eindeutige Studierende-ID",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "example": 12345
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notenspiegel erfolgreich abgerufen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GradeResponse"
+                },
+                "examples": {
+                  "lookupRequired": {
+                    "summary": "Lookup erforderlich (noch nicht implementiert)",
+                    "value": {
+                      "gesamtNote": 0,
+                      "zeugnisNote": 0,
+                      "program": "",
+                      "moduleCount": 0,
+                      "status": "STUDENT_ID_12345_LOOKUP_REQUIRED",
+                      "calculatedAt": "2026-01-23T14:23:50.000000",
+                      "traceId": "lookup-12345-67890"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Studierende mit dieser ID nicht gefunden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Serverfehler oder Service nicht erreichbar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ModuleDTO": {
+        "type": "object",
+        "title": "Modul-Noten Input",
+        "description": "Repräsentiert ein einzelnes Modul mit Note und Gewichtung für Notenberechnung.",
+        "required": [
+          "moduleName",
+          "note",
+          "gewichtung",
+          "isMasterThesis"
+        ],
+        "properties": {
+          "moduleName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "example": "Entwurf 1",
+            "description": "Name des Moduls (z.B. Kursname, Titel)"
+          },
+          "note": {
+            "type": "number",
+            "format": "double",
+            "minimum": 1.0,
+            "maximum": 5.0,
+            "example": 2.0,
+            "description": "Note auf deutscher Skala (1.0=sehr gut, 5.0=nicht genügend). Muss zwischen 1.0 und 5.0 liegen."
+          },
+          "gewichtung": {
+            "type": "number",
+            "format": "double",
+            "exclusiveMinimum": 0.0,
+            "example": 2.0,
+            "description": "Gewichtungsfaktor des Moduls. Muss > 0 sein. Typischerweise 0.5-3.0 je nach Kreditpunkten."
+          },
+          "isMasterThesis": {
+            "type": "boolean",
+            "example": false,
+            "description": "Ist dieses Modul die Master-Thesis? true=Thesis (wird 3x gewichtet), false=reguläres Modul"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Grundlagen des architektonischen Entwurfs",
+            "description": "Optionale Beschreibung oder Notizen zum Modul"
+          }
+        },
+        "example": {
+          "moduleName": "Entwurf 1",
+          "note": 2.0,
+          "gewichtung": 2.0,
+          "isMasterThesis": false,
+          "description": "Grundlagen des Entwurfs"
+        }
+      },
+      "GradeResponse": {
+        "type": "object",
+        "title": "Notenbrechnung-Ergebnis",
+        "description": "Antwort mit berechneter Note und zusätzlichen Metadaten.",
+        "properties": {
+          "gesamtNote": {
+            "type": "number",
+            "format": "double",
+            "example": 1.83,
+            "description": "Berechnete Gesamtnote (ungerundet). 1.0=sehr gut, 5.0=nicht genügend."
+          },
+          "zeugnisNote": {
+            "type": "number",
+            "format": "double",
+            "example": 1.8,
+            "description": "Zeugnisnote (gerundet auf 1 Dezimalstelle). Dies ist die offizielle Note für das Zeugnis."
+          },
+          "program": {
+            "type": "string",
+            "example": "Architecture (Bachelor)",
+            "enum": [
+              "Architecture (Bachelor)",
+              "Suchttherapie (Master)",
+              ""
+            ],
+            "description": "Studiengang für den die Berechnung durchgeführt wurde."
+          },
+          "moduleCount": {
+            "type": "integer",
+            "format": "int32",
+            "example": 2,
+            "description": "Anzahl der Module die in die Berechnung eingegangen sind."
+          },
+          "status": {
+            "type": "string",
+            "example": "SUCCESS",
+            "enum": [
+              "SUCCESS",
+              "SIMULATION",
+              "STUDENT_ID_12345_LOOKUP_REQUIRED"
+            ],
+            "description": "Status der Berechnung: SUCCESS (normal), SIMULATION (hypothetisch), oder LOOKUP_REQUIRED (Daten abrufen nötig)"
+          },
+          "calculatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-01-23T14:23:31.162563",
+            "description": "Zeitstempel der Berechnung (ISO-8601 Format)"
+          },
+          "traceId": {
+            "type": "string",
+            "example": "e75e80c4-ea9e-4db8-90a6-11babc96fb42",
+            "description": "Eindeutige Trace-ID für Request-Tracking und Logging. Verwenden Sie diese ID bei Support-Anfragen."
+          }
+        },
+        "example": {
+          "gesamtNote": 1.83,
+          "zeugnisNote": 1.8,
+          "program": "Architecture (Bachelor)",
+          "moduleCount": 2,
+          "status": "SUCCESS",
+          "calculatedAt": "2026-01-23T14:23:31.162563",
+          "traceId": "e75e80c4-ea9e-4db8-90a6-11babc96fb42"
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "title": "Error Response",
+        "description": "Standardisierte Fehlerantwort mit Fehlerdetails und Validation-Errors.",
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Zeitstempel des Fehlers"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "example": 400,
+            "description": "HTTP Status Code"
+          },
+          "error": {
+            "type": "string",
+            "example": "Bad Request",
+            "description": "HTTP Status Text"
+          },
+          "message": {
+            "type": "string",
+            "example": "Validation failed",
+            "description": "Fehlermeldung"
+          },
+          "path": {
+            "type": "string",
+            "example": "/api/v1/calculation/architecture",
+            "description": "Request-Pfad"
+          },
+          "traceId": {
+            "type": "string",
+            "example": "e75e80c4-ea9e-4db8-90a6-11babc96fb42",
+            "description": "Eindeutige Trace-ID für Debugging"
+          },
+          "fieldErrors": {
+            "type": "array",
+            "description": "Detaillierte Validierungsfehler pro Feld",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          }
+        }
+      },
+      "FieldError": {
+        "type": "object",
+        "title": "Field Validation Error",
+        "description": "Fehler bei der Validierung eines einzelnen Feldes",
+        "properties": {
+          "field": {
+            "type": "string",
+            "example": "note",
+            "description": "Feldname"
+          },
+          "rejectedValue": {
+            "type": "object",
+            "example": 6.0,
+            "description": "Der abgelehnte Wert"
+          },
+          "message": {
+            "type": "string",
+            "example": "Note muss zwischen 1.0 und 5.0 liegen",
+            "description": "Validierungsfehlermeldung"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "traceId": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Trace-Id",
+        "description": "Optionale Trace-ID für Request-Tracking. Falls nicht gesetzt, wird eine neue generiert."
+      }
+    }
+  },
+  "x-gateway-integration": {
+    "description": "Informationen zur API-Gateway Integration",
+    "basePathPrefix": "/grade-calculation",
+    "routePrefix": "/api/v1/calculation",
+    "healthCheckPath": "/api/v1/calculation/health",
+    "healthCheckInterval": "30s",
+    "timeout": "30s",
+    "retries": 3,
+    "loadBalancing": "round-robin",
+    "circuitBreaker": {
+      "enabled": true,
+      "failureThreshold": 5,
+      "successThreshold": 2,
+      "timeout": "60s"
+    },
+    "rateLimit": {
+      "enabled": true,
+      "requestsPerSecond": 100,
+      "burstSize": 200
+    }
+  },
+  "x-deployment-info": {
+    "dockerImage": "grade-calculation:1.0.0",
+    "port": 8084,
+    "environmentVariables": {
+      "SPRING_PROFILES_ACTIVE": "production",
+      "LOGGING_LEVEL_ROOT": "INFO",
+      "SERVER_PORT": "8084"
+    },
+    "healthProbe": {
+      "httpGet": {
+        "path": "/api/v1/calculation/health",
+        "port": 8084
+      },
+      "initialDelaySeconds": 10,
+      "periodSeconds": 10,
+      "timeoutSeconds": 5,
+      "successThreshold": 1,
+      "failureThreshold": 3
+    }
+  }
+}
